@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://convoyeur.info/sitemap.xml
+Sitemap: https://convoyeur.autos/sitemap.xml

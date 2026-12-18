@@ -1,5 +1,5 @@
 /* =========================================================
-   Convoyeur.info — Scripts
+   Convoyeur.autos — Scripts
    ========================================================= */
 (function () {
   'use strict';
@@ -160,7 +160,7 @@
         get('message')
       ].join('\n');
 
-      window.location.href = 'mailto:contact@convoyeur.info'
+      window.location.href = 'mailto:contact@convoyeur.autos'
         + '?subject=' + encodeURIComponent(subject)
         + '&body=' + encodeURIComponent(body);
 

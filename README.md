@@ -1,6 +1,6 @@
-# Convoyeur.info — Site vitrine de convoyage automobile
+# Convoyeur.autos — Site vitrine de convoyage automobile
 
-Site statique prêt à déployer sur votre hébergement Ikoula et à associer au domaine **convoyeur.info**.
+Site statique prêt à déployer sur votre hébergement Ikoula et à associer au domaine **convoyeur.autos**.
 
 ## Contenu
 
@@ -33,16 +33,16 @@ Puis ouvrez http://localhost:8000
 
 1. **Hébergement** : dans l'extranet Ikoula, activez un hébergement web (mutualisé ou VPS) et relevez les identifiants FTP/SFTP.
 2. **Envoi des fichiers** : connectez-vous avec FileZilla (ou Cyberduck) et déposez tout le contenu du dossier dans la racine web (`www`, `public_html` ou `httpdocs` selon l'offre). `index.html` doit se trouver à la racine.
-3. **DNS** : dans la gestion du domaine `convoyeur.info` :
+3. **DNS** : dans la gestion du domaine `convoyeur.autos` :
    - enregistrement `A` pour `@` → adresse IP de l'hébergement ;
-   - enregistrement `CNAME` pour `www` → `convoyeur.info` (ou `A` vers la même IP).
+   - enregistrement `CNAME` pour `www` → `convoyeur.autos` (ou `A` vers la même IP).
    - Si vous utilisez les serveurs DNS Ikoula, la propagation prend généralement de quelques minutes à 24 h.
 4. **HTTPS** : activez le certificat SSL gratuit (Let's Encrypt) dans le panneau d'hébergement, puis forcez la redirection HTTP → HTTPS.
-5. **E-mail** : créez la boîte `contact@convoyeur.info` et vérifiez qu'elle correspond bien au formulaire.
+5. **E-mail** : créez la boîte `contact@convoyeur.autos` et vérifiez qu'elle correspond bien au formulaire.
 
 ## À personnaliser avant la mise en ligne
 
-- **Coordonnées** : téléphone `06 20 97 88 04` et e-mail `contact@convoyeur.info` (présents dans toutes les pages et le JSON-LD de l'accueil).
+- **Coordonnées** : téléphone `06 20 97 88 04` et e-mail `contact@convoyeur.autos` (présents dans toutes les pages et le JSON-LD de l'accueil).
 - **Mentions légales** : remplacez tous les champs `[À compléter]` (raison sociale, SIRET, adresse, hébergeur, responsable de publication).
 - **Chiffres et avis** : les statistiques (1 200 véhicules, 96 %, 4,9/5) et les témoignages sont des exemples marketing à ajuster à votre réalité.
 - **Tarifs** : la grille (89 € + 0,95 €/km, etc.) et le calculateur sont des bases indicatives à valider.
