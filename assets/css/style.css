@@ -944,24 +944,37 @@ tbody td strong { color: var(--navy); }
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 24px;
-  min-height: 230px;
-  padding: 32px;
+  min-height: 310px;
+  padding: 28px;
   border: 1px solid #dce9fa;
   border-radius: 22px;
-  background: linear-gradient(150deg, #eef5ff, #f8fbff);
+  background: var(--navy);
   overflow: hidden;
+}
+.service-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 22px;
 }
 .service-visual::after {
   content: "";
   position: absolute;
-  right: -50px;
-  bottom: -50px;
-  width: 180px;
-  height: 180px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(29, 122, 252, .18), transparent 70%);
+  inset: 0;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(8,25,43,.10) 0%, rgba(8,25,43,.82) 100%);
+  z-index: 1;
+}
+.service-visual-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 .service-visual .icon-tile {
   width: 56px;
