@@ -1,6 +1,6 @@
 # Convoyeur.autos — Site vitrine de convoyage automobile
 
-Site statique prêt à déployer sur votre hébergement Ikoula et à associer au domaine **convoyeur.autos**.
+Site vitrine + **suivi de mission en temps réel**. Domaine et hébergement du site : **OVH** (domaine `convoyeur.autos` ; le domaine `convoyeur.info` chez Ikoula sera redirigé plus tard).
 
 ## Contenu
 
@@ -12,6 +12,12 @@ Site statique prêt à déployer sur votre hébergement Ikoula et à associer au
 | `a-propos.html` | Présentation, valeurs, engagements, chiffres |
 | `contact.html` | Formulaire de devis + coordonnées + FAQ |
 | `mentions-legales.html` | Mentions légales et politique de confidentialité (modèle) |
+| `suivi.html` | Suivi client en direct (carte, ETA, statut) — `?c=CODE` ou saisie du code |
+| `chauffeur.html` | Page convoyeur : partage GPS du téléphone — `?t=TOKEN` |
+| `admin.html` | Gestion des missions (création, liens, statuts, simulation) |
+| `server/` | Serveur Node (site statique + API de suivi), zéro dépendance |
+| `assets/css/tracking.css` | Styles des pages de suivi |
+| `assets/vendor/leaflet/` | Leaflet 1.9.4 hébergé localement |
 | `404.html` | Page d'erreur personnalisée |
 | `assets/css/style.css` | Design complet, responsive |
 | `assets/js/main.js` | Menu mobile, animations, compteurs, estimateur, formulaire |
@@ -19,6 +25,16 @@ Site statique prêt à déployer sur votre hébergement Ikoula et à associer au
 | `robots.txt`, `sitemap.xml` | Référencement |
 
 Aucune dépendance à installer : HTML/CSS/JS natifs. Seule exception : les polices Google Fonts (facultatives, une pile système de secours est prévue).
+
+## Suivi temps réel
+
+- `server/server.js` sert le site statique **et** l'API `/api/*` (aucune dépendance npm, Node ≥ 18).
+- Lancer : `PORT=3002 DATA_DIR=/chemin/data ADMIN_TOKEN=... node server/server.js` (ou `pm2 start server/ecosystem.config.js`).
+- Variables : `PORT` (défaut 3002), `HOST` (défaut 127.0.0.1), `DATA_DIR` (défaut `/root/convoyeur-autos/data`), `ADMIN_TOKEN` (sinon généré dans `DATA_DIR/admin_token.txt`), `PUBLIC_BASE` / `DRIVER_URL_BASE` (défaut : `https://convoyeur.autos` ; si vide, le domaine est déduit de la requête).
+- Le chauffeur ouvre son lien `chauffeur.html?t=…` et appuie sur « Démarrer le suivi » : le GPS du téléphone envoie un point toutes les 20 s (ou dès 250 m). HTTPS obligatoire (géolocalisation).
+- Le client ouvre `suivi.html?c=CV-XXXXX` (ou saisit le code) : carte Leaflet + fond OSM France (repli osm.org), trace, vitesse, distance restante, ETA, rafraîchi toutes les 15 s.
+- `admin.html` : token administrateur, création de mission (géocodage Nominatim), liens client/chauffeur, changement de statut, simulation de points, suppression.
+- RGPD : positions purgées au-delà de 7 jours (variable `PURGE_DAYS`), voir `mentions-legales.html` §4.
 
 ## Aperçu local
 
