@@ -195,9 +195,15 @@
         if (s.origin && typeof s.origin.lat === 'number') pts.push([s.origin.lat, s.origin.lng]);
         if (s.destination && typeof s.destination.lat === 'number') pts.push([s.destination.lat, s.destination.lng]);
         (s.trail || []).forEach(function (p) { pts.push([p.lat, p.lng]); });
-        if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40] });
-        else if (pts.length === 1) map.setView(pts[0], 11);
+        // la carte est initialisée dans un bloc masqué (hidden) : il faut recalculer sa taille
+        map.invalidateSize();
+        var applyBounds = function () {
+          if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40] });
+          else if (pts.length === 1) map.setView(pts[0], 11);
+        };
+        applyBounds();
         fitted = true;
+        setTimeout(function () { map.invalidateSize(); applyBounds(); }, 350);
       }
 
       // titre d'onglet
