@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Suivi en direct — Convoyeur.autos</title>
+  <meta name="description" content="Suivez en temps réel le convoyage de votre véhicule.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#08192b">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/tracking.css">
+</head>
+<body class="track-body">
+  <header class="track-top">
+    <div class="track-top-inner">
+      <a class="track-brand" href="index.html" aria-label="Convoyeur.autos — accueil">
+        <svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true">
+          <rect width="40" height="40" rx="11" fill="#1d7afc"/>
+          <path d="M12.5 27.5c0-6.5 4.5-8 7.5-8s7.5-1.5 7.5-8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="12.5" cy="27.5" r="2.6" fill="#fff"/>
+          <circle cx="27.5" cy="11.5" r="2.6" fill="#fff"/>
+        </svg>
+        Convoyeur<span style="color:#43c6f5">.autos</span>
+      </a>
+      <span class="tag">Suivi en direct</span>
+    </div>
+  </header>
+
+  <main class="track-wrap">
+    <div id="errorBox" class="track-error" hidden></div>
+
+    <section class="track-card" id="mainCard" hidden>
+      <div class="track-head">
+        <div>
+          <h1 id="vehicle">—</h1>
+          <p class="track-route"><strong id="origin">—</strong> → <strong id="destination">—</strong></p>
+        </div>
+        <span class="pill" id="statusPill">—</span>
+      </div>
+      <div id="map" role="img" aria-label="Carte du suivi"></div>
+      <div class="track-stats">
+        <div><div class="k">Dernière position</div><div class="v" id="lastSeen">—</div></div>
+        <div><div class="k">Vitesse</div><div class="v" id="speed">—</div></div>
+        <div><div class="k">Distance restante</div><div class="v" id="remaining">—</div></div>
+        <div><div class="k">Arrivée estimée</div><div class="v" id="eta">—</div></div>
+      </div>
+      <div class="track-foot">
+        Suivi automatique toutes les 15 s. Convoyeur : <strong id="driver">—</strong>.
+        Une question ? <a href="mailto:contact@convoyeur.autos">contact@convoyeur.autos</a>
+      </div>
+    </section>
+
+    <section class="track-card track-empty" id="emptyCard">
+      <p>Chargement du suivi…</p>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+  (function () {
+    var params = new URLSearchParams(location.search);
+    var code = (params.get('c') || '').trim().toUpperCase();
+    var errorBox = document.getElementById('errorBox');
+    var emptyCard = document.getElementById('emptyCard');
+    var mainCard = document.getElementById('mainCard');
+
+    function fail(msg) {
+      emptyCard.hidden = true;
+      errorBox.hidden = false;
+      errorBox.textContent = msg;
+    }
+
+    if (!code) return fail("Lien de suivi incomplet : le code de mission est manquant (ex. suivi.html?c=CV-8F3K2).");
+
+    var map = L.map('map', { zoomControl: true, attributionControl: true }).setView([46.6, 2.4], 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    var carIcon = L.divIcon({
+      className: 'car-marker',
+      html: '<div style="width:22px;height:22px;border-radius:50%;background:#1d7afc;border:3px solid #fff;box-shadow:0 2px 8px rgba(8,25,43,.35)"></div>',
+      iconSize: [22, 22], iconAnchor: [11, 11]
+    });
+    var originIcon = L.divIcon({
+      className: 'pin-origin',
+      html: '<div style="width:14px;height:14px;border-radius:50%;background:#5a6b7e;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.25)"></div>',
+      iconSize: [14, 14], iconAnchor: [7, 7]
+    });
+    var destIcon = L.divIcon({
+      className: 'pin-dest',
+      html: '<div style="width:16px;height:16px;border-radius:50%;background:#1ca064;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.25)"></div>',
+      iconSize: [16, 16], iconAnchor: [8, 8]
+    });
+
+    var marker = null, polyline = null, originMarker = null, destMarker = null;
+    var fitted = false;
+
+    function haversineKm(a, b) {
+      var R = 6371, toRad = function (d) { return d * Math.PI / 180; };
+      var dLat = toRad(b.lat - a.lat), dLon = toRad(b.lng - a.lng);
+      var s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(s));
+    }
+    function ago(ts) {
+      var s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+      if (s < 60) return 'il y a ' + s + ' s';
+      if (s < 3600) return 'il y a ' + Math.floor(s / 60) + ' min';
+      if (s < 86400) return 'il y a ' + Math.floor(s / 3600) + ' h';
+      return 'il y a ' + Math.floor(s / 86400) + ' j';
+    }
+    function fmtEta(min) {
+      if (min === null || min === undefined) return '—';
+      if (min <= 0) return 'Arrivé';
+      var d = new Date(Date.now() + min * 60000);
+      return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + ' (~' + (min >= 60 ? Math.floor(min / 60) + ' h ' + (min % 60) + ' min' : min + ' min') + ')';
+    }
+
+    function render(s) {
+      mainCard.hidden = false;
+      emptyCard.hidden = true;
+
+      document.getElementById('vehicle').textContent = s.vehicle || 'Véhicule';
+      document.getElementById('origin').textContent = (s.origin && s.origin.label) || 'Départ';
+      document.getElementById('destination').textContent = (s.destination && s.destination.label) || 'Arrivée';
+      document.getElementById('driver').textContent = s.driverName || 'notre équipe';
+
+      var pill = document.getElementById('statusPill');
+      pill.textContent = s.statusLabel || s.status;
+      pill.className = 'pill' + (s.status === 'delivered' ? ' is-done' : (s.status === 'in_transit' || s.status === 'picked_up' ? ' is-live' : ''));
+
+      document.getElementById('lastSeen').textContent = s.last ? ago(s.last.ts) : 'en attente';
+      document.getElementById('speed').textContent = s.last && s.last.spd ? Math.round(s.last.spd * 3.6) + ' km/h' : '—';
+      document.getElementById('remaining').textContent = (s.remainingKm === null || s.remainingKm === undefined) ? '—' : s.remainingKm.toFixed(0) + ' km';
+      document.getElementById('eta').textContent = s.status === 'delivered' ? 'Livré' : fmtEta(s.etaMin);
+
+      // marqueurs fixes
+      if (s.origin && typeof s.origin.lat === 'number' && !originMarker) {
+        originMarker = L.marker([s.origin.lat, s.origin.lng], { icon: originIcon, keyboard: false }).addTo(map).bindPopup('Départ : ' + (s.origin.label || ''));
+      }
+      if (s.destination && typeof s.destination.lat === 'number' && !destMarker) {
+        destMarker = L.marker([s.destination.lat, s.destination.lng], { icon: destIcon, keyboard: false }).addTo(map).bindPopup('Arrivée : ' + (s.destination.label || ''));
+      }
+
+      if (s.last) {
+        var pos = [s.last.lat, s.last.lng];
+        if (!marker) {
+          marker = L.marker(pos, { icon: carIcon, zIndexOffset: 1000 }).addTo(map).bindPopup(s.vehicle || 'Véhicule');
+        } else {
+          marker.setLatLng(pos);
+        }
+      }
+
+      if (s.trail && s.trail.length > 1) {
+        var latlngs = s.trail.map(function (p) { return [p.lat, p.lng]; });
+        if (!polyline) {
+          polyline = L.polyline(latlngs, { color: '#1d7afc', weight: 4, opacity: .75 }).addTo(map);
+        } else {
+          polyline.setLatLngs(latlngs);
+        }
+      }
+
+      if (!fitted) {
+        var pts = [];
+        if (s.origin && typeof s.origin.lat === 'number') pts.push([s.origin.lat, s.origin.lng]);
+        if (s.destination && typeof s.destination.lat === 'number') pts.push([s.destination.lat, s.destination.lng]);
+        (s.trail || []).forEach(function (p) { pts.push([p.lat, p.lng]); });
+        if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40] });
+        else if (pts.length === 1) map.setView(pts[0], 11);
+        fitted = true;
+      }
+
+      // titre d'onglet
+      document.title = (s.last ? ago(s.last.ts) + ' — ' : '') + (s.vehicle || 'Suivi') + ' — Convoyeur.autos';
+    }
+
+    async function poll() {
+      try {
+        var r = await fetch('/api/track/' + encodeURIComponent(code) + '/state', { cache: 'no-store' });
+        if (r.status === 404) { fail("Mission introuvable. Vérifiez le lien que vous avez reçu (code " + code + ")."); return; }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        render(await r.json());
+        setTimeout(poll, 15000);
+      } catch (e) {
+        // réseau momentané : on retente
+        setTimeout(poll, 15000);
+      }
+    }
+    poll();
+  })();
+  </script>
+</body>
+</html>

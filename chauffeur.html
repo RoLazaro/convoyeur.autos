@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chauffeur — suivi de mission | Convoyeur.autos</title>
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#08192b">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/tracking.css">
+</head>
+<body class="track-body">
+  <header class="track-top">
+    <div class="track-top-inner">
+      <span class="track-brand">
+        <svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true">
+          <rect width="40" height="40" rx="11" fill="#1d7afc"/>
+          <path d="M12.5 27.5c0-6.5 4.5-8 7.5-8s7.5-1.5 7.5-8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="12.5" cy="27.5" r="2.6" fill="#fff"/>
+          <circle cx="27.5" cy="11.5" r="2.6" fill="#fff"/>
+        </svg>
+        Convoyeur<span style="color:#43c6f5">.autos</span>
+      </span>
+      <span class="tag">Espace chauffeur</span>
+    </div>
+  </header>
+
+  <main class="track-wrap">
+    <div id="errorBox" class="track-error" hidden></div>
+
+    <section class="track-card" id="card" hidden>
+      <div class="track-head">
+        <div>
+          <h1 id="vehicle">—</h1>
+          <p class="track-route"><strong id="origin">—</strong> → <strong id="destination">—</strong></p>
+        </div>
+        <span class="pill" id="statusPill">—</span>
+      </div>
+
+      <div id="httpsWarn" class="drv-warn" hidden>
+        Le GPS du navigateur n'est disponible qu'en <strong>HTTPS</strong> (ou sur localhost).
+        Ouvrez cette page via l'adresse https:// pour activer le suivi.
+      </div>
+
+      <div class="drv-actions">
+        <button class="btn-xl" id="startBtn" type="button">▶ Démarrer le suivi</button>
+        <button class="btn-xl is-stop" id="stopBtn" type="button" disabled>■ Arrêter le suivi</button>
+      </div>
+
+      <div class="drv-statuses">
+        <button type="button" data-status="picked_up">Véhicule pris en charge</button>
+        <button type="button" data-status="in_transit">En route</button>
+        <button type="button" data-status="delivered">Livré</button>
+      </div>
+
+      <div class="drv-log" id="log">Prêt.</div>
+    </section>
+
+    <section class="track-card track-empty" id="emptyCard">
+      <p>Chargement de la mission…</p>
+    </section>
+  </main>
+
+  <script>
+  (function () {
+    var token = (new URLSearchParams(location.search).get('t') || '').trim();
+    var errorBox = document.getElementById('errorBox');
+    var emptyCard = document.getElementById('emptyCard');
+    var card = document.getElementById('card');
+    var logEl = document.getElementById('log');
+    var startBtn = document.getElementById('startBtn');
+    var stopBtn = document.getElementById('stopBtn');
+    var statusPill = document.getElementById('statusPill');
+
+    function fail(msg) { emptyCard.hidden = true; errorBox.hidden = false; errorBox.textContent = msg; }
+    function log(msg) {
+      var t = new Date().toLocaleTimeString('fr-FR');
+      logEl.textContent = '[' + t + '] ' + msg + '\n' + logEl.textContent;
+      logEl.scrollTop = 0;
+    }
+    if (!token) return fail("Lien chauffeur incomplet : le paramètre t est manquant.");
+
+    var watchId = null, lastSent = 0, lastPos = null, lastSentPos = null, pendingStatus = null, firstFix = null;
+
+    var SECURE = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+    if (!SECURE) document.getElementById('httpsWarn').hidden = false;
+
+    function km(a, b) {
+      var R = 6371, toRad = function (d) { return d * Math.PI / 180; };
+      var dLat = toRad(b.lat - a.lat), dLon = toRad(b.lng - a.lng);
+      var s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(s));
+    }
+
+    async function refresh() {
+      try {
+        var r = await fetch('/api/driver/' + token, { cache: 'no-store' });
+        if (r.status === 404) return fail("Lien chauffeur invalide ou mission supprimée.");
+        var s = await r.json();
+        card.hidden = false; emptyCard.hidden = true;
+        document.getElementById('vehicle').textContent = s.vehicle;
+        document.getElementById('origin').textContent = s.origin.label;
+        document.getElementById('destination').textContent = s.destination.label;
+        statusPill.textContent = s.statusLabel;
+        statusPill.className = 'pill' + (s.status === 'delivered' ? ' is-done' : (s.status === 'created' ? '' : ' is-live'));
+        document.querySelectorAll('.drv-statuses button').forEach(function (b) {
+          b.classList.toggle('is-active', b.dataset.status === s.status);
+        });
+      } catch (e) { fail('Serveur injoignable. Réessayez dans un instant.'); }
+    }
+
+    async function send(status) {
+      if (!lastPos) { pendingStatus = status || pendingStatus; return; }
+      var p = lastPos.coords;
+      var body = {
+        lat: p.latitude, lng: p.longitude,
+        spd: (p.speed && p.speed > 0) ? p.speed : 0,
+        acc: p.accuracy || null,
+        hdg: (p.heading && isFinite(p.heading)) ? p.heading : null
+      };
+      if (status) body.status = status;
+      else if (pendingStatus) { body.status = pendingStatus; }
+      try {
+        var r = await fetch('/api/track/' + token, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        });
+        var j = await r.json();
+        if (!r.ok) { log('Erreur envoi : ' + (j.error || r.status)); return; }
+        lastSent = Date.now();
+        lastSentPos = { lat: p.latitude, lng: p.longitude };
+        if (body.status) pendingStatus = null;
+        log('Position envoyée · précision ' + Math.round(p.accuracy || 0) + ' m · ' + (j.remainingKm !== null ? j.remainingKm + ' km restants' : 'ok'));
+        statusPill.textContent = j.statusLabel;
+        await refresh();
+      } catch (e) { log('Envoi impossible (réseau). Nouvel essai au prochain point.'); }
+    }
+
+    function onPos(pos) {
+      lastPos = pos;
+      if (!firstFix) {
+        firstFix = pos;
+        log('GPS accroché (précision ' + Math.round(pos.coords.accuracy || 0) + ' m).');
+        send(pendingStatus || null);
+        return;
+      }
+      var moved = lastSentPos ? km(lastSentPos, { lat: pos.coords.latitude, lng: pos.coords.longitude }) : 1;
+      if (Date.now() - lastSent > 20000 || moved > 0.25 || pendingStatus) send(null);
+    }
+    function onErr(e) {
+      if (e.code === 1) log("Autorisation de localisation refusée. Autorisez le GPS dans les réglages du navigateur puis relancez.");
+      else log('GPS indisponible : ' + e.message);
+    }
+
+    startBtn.addEventListener('click', function () {
+      if (!navigator.geolocation) return log("Ce navigateur ne gère pas la géolocalisation.");
+      startBtn.disabled = true; stopBtn.disabled = false;
+      startBtn.classList.add('is-ok');
+      startBtn.textContent = '● Suivi actif';
+      log('Démarrage du suivi…');
+      watchId = navigator.geolocation.watchPosition(onPos, onErr, {
+        enableHighAccuracy: true, maximumAge: 5000, timeout: 25000
+      });
+      if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {});
+    });
+
+    stopBtn.addEventListener('click', function () {
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      startBtn.disabled = false; stopBtn.disabled = true;
+      startBtn.classList.remove('is-ok');
+      startBtn.textContent = '▶ Démarrer le suivi';
+      log('Suivi arrêté.');
+    });
+
+    document.querySelectorAll('.drv-statuses button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var st = b.dataset.status;
+        if (!lastPos) {
+          if (watchId === null) { pendingStatus = st; return log('Démarrez le suivi pour signaler « ' + b.textContent +' ». Mémorisé, envoyé au premier point GPS.'); }
+          pendingStatus = st;
+          return log('Mémorisé : « ' + b.textContent + ' » sera envoyé au prochain point GPS.');
+        }
+        log('Statut → ' + b.textContent);
+        send(st);
+      });
+    });
+
+    refresh();
+  })();
+  </script>
+</body>
+</html>

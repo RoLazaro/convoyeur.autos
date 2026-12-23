@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin suivi — Convoyeur.autos</title>
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#08192b">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/tracking.css">
+</head>
+<body class="track-body">
+  <header class="track-top">
+    <div class="track-top-inner">
+      <a class="track-brand" href="index.html">
+        <svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true">
+          <rect width="40" height="40" rx="11" fill="#1d7afc"/>
+          <path d="M12.5 27.5c0-6.5 4.5-8 7.5-8s7.5-1.5 7.5-8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="12.5" cy="27.5" r="2.6" fill="#fff"/>
+          <circle cx="27.5" cy="11.5" r="2.6" fill="#fff"/>
+        </svg>
+        Convoyeur<span style="color:#43c6f5">.autos</span>
+      </a>
+      <span class="tag">Admin missions</span>
+    </div>
+  </header>
+
+  <main class="track-wrap">
+    <div id="msg" class="track-error" hidden></div>
+
+    <!-- login -->
+    <section class="track-card" id="loginCard">
+      <div class="pad">
+        <h1 style="font-size:1.2rem;margin-bottom:12px">Accès admin</h1>
+        <label class="lbl" for="tokenInput">Token administrateur</label>
+        <input class="inp" id="tokenInput" type="password" autocomplete="off" placeholder="coller le token">
+        <p style="margin-top:14px"><button class="btn-sm is-primary" id="loginBtn" type="button">Entrer</button></p>
+      </div>
+    </section>
+
+    <!-- nouvelle mission -->
+    <section class="track-card" id="appCard" hidden>
+      <div class="pad">
+        <h1 style="font-size:1.2rem;margin-bottom:16px">Nouvelle mission de convoyage</h1>
+        <div class="adm-grid">
+          <div>
+            <label class="lbl" for="fVehicle">Véhicule *</label>
+            <input class="inp" id="fVehicle" placeholder="Ex. Peugeot 3008 gris — AB-123-CD">
+          </div>
+          <div>
+            <label class="lbl" for="fDriver">Convoyeur</label>
+            <input class="inp" id="fDriver" placeholder="Prénom">
+          </div>
+          <div>
+            <label class="lbl" for="fFrom">Départ (ville / adresse) *</label>
+            <input class="inp" id="fFrom" placeholder="Lyon">
+          </div>
+          <div>
+            <label class="lbl" for="fTo">Arrivée (ville / adresse) *</label>
+            <input class="inp" id="fTo" placeholder="Bordeaux">
+          </div>
+          <div>
+            <label class="lbl" for="fClient">Client</label>
+            <input class="inp" id="fClient" placeholder="Nom (optionnel)">
+          </div>
+          <div>
+            <label class="lbl" for="fPhone">Téléphone client</label>
+            <input class="inp" id="fPhone" placeholder="+33… (optionnel)">
+          </div>
+          <div class="full">
+            <button class="btn-sm is-primary" id="createBtn" type="button">Créer la mission &amp; générer les liens</button>
+            <span class="ms-meta" id="createInfo"></span>
+          </div>
+        </div>
+      </div>
+      <ul class="ms-list" id="list"></ul>
+    </section>
+  </main>
+
+  <script>
+  (function () {
+    var msg = document.getElementById('msg');
+    var loginCard = document.getElementById('loginCard');
+    var appCard = document.getElementById('appCard');
+    var listEl = document.getElementById('list');
+    var tokenInput = document.getElementById('tokenInput');
+    var token = localStorage.getItem('conv_admin_token') || '';
+
+    function showMsg(t) { msg.hidden = false; msg.textContent = t; }
+    function clearMsg() { msg.hidden = true; }
+
+    async function api(path, opts) {
+      opts = opts || {};
+      opts.headers = Object.assign({ 'Content-Type': 'application/json', 'x-admin-token': token }, opts.headers || {});
+      var r = await fetch(path, opts);
+      var j = await r.json().catch(function () { return {}; });
+      if (r.status === 401) { localStorage.removeItem('conv_admin_token'); token = ''; showLogin(); throw new Error('Token refusé.'); }
+      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+      return j;
+    }
+
+    function showLogin() { loginCard.hidden = false; appCard.hidden = true; }
+
+    function fmtDate(ts) { return new Date(ts).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+    function ago(ts) {
+      var s = Math.round((Date.now() - ts) / 1000);
+      if (s < 60) return s + ' s';
+      if (s < 3600) return Math.floor(s / 60) + ' min';
+      if (s < 86400) return Math.floor(s / 3600) + ' h';
+      return Math.floor(s / 86400) + ' j';
+    }
+
+    function renderList(missions) {
+      listEl.innerHTML = '';
+      if (!missions.length) {
+        listEl.innerHTML = '<li class="ms-item ms-meta">Aucune mission pour l\'instant.</li>';
+        return;
+      }
+      missions.forEach(function (m) {
+        var li = document.createElement('li');
+        li.className = 'ms-item';
+        var statusColors = { created: '', picked_up: ' is-live', in_transit: ' is-live', delivered: ' is-done' };
+        li.innerHTML =
+          '<div class="ms-row">' +
+            '<span class="ms-code">' + m.code + '</span>' +
+            '<strong>' + esc(m.vehicle) + '</strong>' +
+            '<span class="pill' + (statusColors[m.status] || '') + '">' + esc(m.statusLabel) + '</span>' +
+            '<span class="ms-meta">' + fmtDate(m.createdAt) + ' · ' + m.points + ' pts' + (m.last ? ' · dernier il y a ' + ago(m.last.ts) : '') + '</span>' +
+          '</div>' +
+          '<div class="ms-meta" style="margin-top:4px">' + esc(m.origin.label) + ' → ' + esc(m.destination.label) + (m.driverName ? ' · ' + esc(m.driverName) : '') + '</div>' +
+          '<div class="ms-links">' +
+            '<span>Client : <a href="' + m.clientLink + '" target="_blank" rel="noopener">' + m.clientLink + '</a></span>' +
+            '<span>Chauffeur : <a href="' + m.driverLink + '" target="_blank" rel="noopener">' + m.driverLink + '</a></span>' +
+          '</div>' +
+          '<div class="ms-row">' +
+            '<button class="btn-sm" data-act="simulate" data-code="' + m.code + '">Simuler un point</button>' +
+            '<button class="btn-sm" data-act="client" data-link="' + m.clientLink + '">Ouvrir suivi client</button>' +
+            '<button class="btn-sm is-danger" data-act="delete" data-code="' + m.code + '">Supprimer</button>' +
+          '</div>';
+        listEl.appendChild(li);
+      });
+    }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+    async function load() {
+      try {
+        var j = await api('/api/admin/missions');
+        clearMsg();
+        loginCard.hidden = true; appCard.hidden = false;
+        renderList(j.missions || []);
+      } catch (e) { if (token) showMsg(e.message); }
+    }
+
+    document.getElementById('loginBtn').addEventListener('click', function () {
+      token = tokenInput.value.trim();
+      if (!token) return;
+      localStorage.setItem('conv_admin_token', token);
+      load();
+    });
+    tokenInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') document.getElementById('loginBtn').click(); });
+
+    document.getElementById('createBtn').addEventListener('click', async function () {
+      var btn = this;
+      var payload = {
+        vehicle: document.getElementById('fVehicle').value,
+        from: document.getElementById('fFrom').value,
+        to: document.getElementById('fTo').value,
+        driverName: document.getElementById('fDriver').value,
+        clientName: document.getElementById('fClient').value,
+        clientPhone: document.getElementById('fPhone').value
+      };
+      if (!payload.vehicle || !payload.from || !payload.to) return showMsg('Véhicule, départ et arrivée sont obligatoires.');
+      btn.disabled = true;
+      document.getElementById('createInfo').textContent = 'Géocodage des adresses…';
+      try {
+        var j = await api('/api/admin/missions', { method: 'POST', body: JSON.stringify(payload) });
+        document.getElementById('createInfo').textContent = 'Mission ' + j.mission.code + ' créée' +
+          (j.mission.geocoded && !j.mission.geocoded.destination ? ' ⚠ arrivée non localisée' : '') + '.';
+        ['fVehicle', 'fFrom', 'fTo', 'fClient', 'fPhone'].forEach(function (id) { document.getElementById(id).value = ''; });
+        clearMsg();
+        await load();
+      } catch (e) { showMsg(e.message); document.getElementById('createInfo').textContent = ''; }
+      btn.disabled = false;
+    });
+
+    listEl.addEventListener('click', async function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var act = b.dataset.act;
+      if (act === 'client') { window.open(b.dataset.link, '_blank'); return; }
+      if (act === 'simulate') {
+        b.disabled = true;
+        try { await api('/api/admin/missions/' + b.dataset.code + '/simulate', { method: 'POST', body: '{}' }); await load(); }
+        catch (err) { showMsg(err.message); }
+        return;
+      }
+      if (act === 'delete') {
+        if (!confirm('Supprimer définitivement ' + b.dataset.code + ' ?')) return;
+        try { await api('/api/admin/missions/' + b.dataset.code, { method: 'DELETE' }); await load(); }
+        catch (err) { showMsg(err.message); }
+      }
+    });
+
+    if (token) load(); else showLogin();
+    setInterval(function () { if (token && !appCard.hidden) load(); }, 20000);
+  })();
+  </script>
+</body>
+</html>
