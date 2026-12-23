@@ -47,6 +47,20 @@
 }
 .track-card + .track-card { margin-top: 20px; }
 
+.track-map-wrap { position: relative; }
+.map-loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #eef3f9;
+  color: var(--muted);
+  font-size: .9rem;
+  z-index: 400;
+  pointer-events: none;
+}
+
 .track-head { padding: 22px 24px 18px; display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; justify-content: space-between; }
 .track-head h1 { font-size: clamp(1.35rem, 2.6vw, 1.8rem); }
 .track-route { color: var(--muted); font-size: .95rem; margin-top: 6px; }

@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="assets/css/style.css">
   <link rel="stylesheet" href="assets/css/tracking.css">
 </head>
@@ -42,7 +42,10 @@
         </div>
         <span class="pill" id="statusPill">—</span>
       </div>
-      <div id="map" role="img" aria-label="Carte du suivi"></div>
+      <div class="track-map-wrap">
+        <div id="map" role="img" aria-label="Carte du suivi"></div>
+        <div id="mapLoader" class="map-loader">Chargement de la carte…</div>
+      </div>
       <div class="track-stats">
         <div><div class="k">Dernière position</div><div class="v" id="lastSeen">—</div></div>
         <div><div class="k">Vitesse</div><div class="v" id="speed">—</div></div>
@@ -60,7 +63,7 @@
     </section>
   </main>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="assets/vendor/leaflet/leaflet.js"></script>
   <script>
   (function () {
     var params = new URLSearchParams(location.search);
@@ -78,10 +81,31 @@
     if (!code) return fail("Lien de suivi incomplet : le code de mission est manquant (ex. suivi.html?c=CV-8F3K2).");
 
     var map = L.map('map', { zoomControl: true, attributionControl: true }).setView([46.6, 2.4], 6);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(map);
+
+    // Fond de carte : OSM France (rapide depuis la France), repli automatique sur osm.org
+    var ATTRIB = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+    var layerA = L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', {
+      subdomains: 'abc', maxZoom: 19, attribution: ATTRIB, crossOrigin: true
+    });
+    var layerB = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: ATTRIB, crossOrigin: true
+    });
+    var usingFallback = false, tileErrors = 0, tilesOk = 0;
+    layerA.on('tileload', function () { tilesOk++; hideMapLoader(); });
+    layerA.on('tileerror', function () {
+      tileErrors++;
+      if (!usingFallback && tileErrors >= 4 && tilesOk === 0) {
+        usingFallback = true;
+        map.removeLayer(layerA);
+        layerB.addTo(map);
+        layerB.on('tileload', hideMapLoader);
+      }
+    });
+    layerA.addTo(map);
+
+    var mapLoader = document.getElementById('mapLoader');
+    function hideMapLoader() { if (mapLoader) mapLoader.style.display = 'none'; }
+    setTimeout(hideMapLoader, 6000);
 
     var carIcon = L.divIcon({
       className: 'car-marker',
